@@ -1,0 +1,6 @@
+{
+  "name": "Between Us - NFC Keepsake Sanctuary",
+  "description": "An intimate couple sanctuary synced with NFC smart bracelets, featuring shared moments, audio mixtapes, secret love notes, and relationship milestones.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
