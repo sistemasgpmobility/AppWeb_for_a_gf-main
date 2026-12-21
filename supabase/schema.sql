@@ -158,6 +158,4 @@ create policy "Uploader can delete dog photos"
 -- set uploader_email = lower('CORREO_DE_QUIEN_PUEDE_SUBIR')
 -- where singleton = true;
 --
--- This schema is not yet connected to the React app. The app still needs
--- Supabase project credentials and Auth/Storage integration before uploads
--- from the website will be stored here.
+-- The React app uses this email to authorize access to the private gallery.
