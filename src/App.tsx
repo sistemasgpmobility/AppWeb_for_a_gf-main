@@ -23,8 +23,10 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [uploaderAccess, setUploaderAccess] = useState<UploaderAccess>(supabase ? 'checking' : 'error');
   const [authError, setAuthError] = useState<string | null>(null);
-  const [loginLinkSent, setLoginLinkSent] = useState(false);
-  const [isSendingLoginLink, setIsSendingLoginLink] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isRequestingPasswordRecovery, setIsRequestingPasswordRecovery] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const player = useTrackPlayer(TRACKS);
@@ -114,10 +116,15 @@ export default function App() {
       setUploaderAccess(data.session ? 'checking' : 'signed-out');
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+        setIsLoginOpen(true);
+      } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
+      }
       setSession(nextSession);
       setAuthError(null);
-      setLoginLinkSent(false);
       setUploaderAccess(nextSession ? 'checking' : 'signed-out');
       if (!nextSession) setIsLoginOpen(true);
     });
@@ -129,6 +136,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (isPasswordRecovery) return;
     if (!supabase || !session) {
       setUploaderAccess('signed-out');
       return;
@@ -153,17 +161,16 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [session?.user.id]);
+  }, [isPasswordRecovery, session?.user.id]);
 
   useEffect(() => {
-    if (uploaderAccess === 'allowed') {
+    if (uploaderAccess === 'allowed' && !isPasswordRecovery) {
       setIsLoginOpen(false);
     }
-  }, [uploaderAccess]);
+  }, [isPasswordRecovery, uploaderAccess]);
 
   const openPhotoUpload = () => {
     setAuthError(null);
-    setLoginLinkSent(false);
     if (uploaderAccess === 'allowed') {
       setIsUploadOpen(true);
       return;
@@ -185,28 +192,73 @@ export default function App() {
     setIsLoginOpen(true);
   };
 
-  const handleSendLoginLink = async (email: string) => {
+  const handleSignIn = async (email: string, password: string) => {
     if (!supabase) {
       setAuthError('Configura primero las credenciales de Supabase en .env.');
       return;
     }
-    setIsSendingLoginLink(true);
+    setIsSigningIn(true);
     setAuthError(null);
-    setLoginLinkSent(false);
     try {
-      const { error } = await supabase.auth.signInWithOtp({
+      const { error } = await supabase.auth.signInWithPassword({
         email,
-        options: {
-          emailRedirectTo: window.location.origin,
-          shouldCreateUser: false,
-        },
+        password,
       });
       if (error) throw new Error(error.message);
-      setLoginLinkSent(true);
     } catch (error) {
-      setAuthError(`No se pudo enviar el enlace: ${error instanceof Error ? error.message : 'Error desconocido.'}`);
+      const message = error instanceof Error ? error.message : 'Error desconocido.';
+      const normalizedMessage = message.toLowerCase();
+      if (normalizedMessage.includes('email not confirmed')) {
+        setAuthError('Supabase aún marca este correo sin confirmar. Confírmalo una vez en Authentication → Users; después podrás entrar con correo y contraseña.');
+      } else if (normalizedMessage.includes('invalid login credentials')) {
+        setAuthError('Correo o contraseña incorrectos. Verifica los datos o establece una contraseña para esa cuenta en Supabase → Authentication → Users.');
+      } else {
+        setAuthError(`No se pudo iniciar sesión: ${message}`);
+      }
     } finally {
-      setIsSendingLoginLink(false);
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleRequestPasswordRecovery = async (email: string) => {
+    if (!supabase) {
+      setAuthError('Faltan las credenciales de Supabase.');
+      return false;
+    }
+    setIsRequestingPasswordRecovery(true);
+    setAuthError(null);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin,
+      });
+      if (error) throw new Error(error.message);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error desconocido.';
+      setAuthError(`No se pudo enviar el correo para crear la contraseña: ${message}`);
+      return false;
+    } finally {
+      setIsRequestingPasswordRecovery(false);
+    }
+  };
+
+  const handleSetPassword = async (password: string) => {
+    if (!supabase) {
+      setAuthError('Faltan las credenciales de Supabase.');
+      return;
+    }
+    setIsUpdatingPassword(true);
+    setAuthError(null);
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw new Error(error.message);
+      setIsPasswordRecovery(false);
+      setUploaderAccess('checking');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error desconocido.';
+      setAuthError(`No se pudo guardar la contraseña: ${message}`);
+    } finally {
+      setIsUpdatingPassword(false);
     }
   };
 
@@ -591,12 +643,16 @@ export default function App() {
         access={uploaderAccess}
         email={session?.user.email ?? null}
         error={authError}
-        linkSent={loginLinkSent}
-        isSending={isSendingLoginLink}
+        isSigningIn={isSigningIn}
+        isRequestingPasswordRecovery={isRequestingPasswordRecovery}
+        isPasswordRecovery={isPasswordRecovery}
+        isUpdatingPassword={isUpdatingPassword}
         onClose={() => {
           if (uploaderAccess === 'allowed') setIsLoginOpen(false);
         }}
-        onSendLink={handleSendLoginLink}
+        onSignIn={handleSignIn}
+        onRequestPasswordRecovery={handleRequestPasswordRecovery}
+        onSetPassword={handleSetPassword}
         onSignOut={() => void handleSignOut()}
       />
     </div>

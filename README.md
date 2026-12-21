@@ -5,8 +5,8 @@
 ## Configuración de Supabase
 
 1. Ejecuta [`supabase/schema.sql`](./supabase/schema.sql) en el SQL Editor del proyecto.
-2. Crea la cuenta de quien podrá subir fotos en **Authentication → Users**.
-3. En el SQL Editor, autoriza ese correo:
+2. En **Authentication → Users**, comprueba que exista la cuenta de quien subirá fotos. Si todavía no tiene contraseña, primero sigue el paso 5 para crearla.
+3. En el SQL Editor, autoriza el correo de esa cuenta:
 
    ```sql
    update public.gallery_settings
@@ -21,11 +21,11 @@
    VITE_SUPABASE_ANON_KEY=
    ```
 
-5. En **Authentication → URL Configuration**, permite el origen local (`http://localhost:3000`) y el dominio donde publiques la app. La persona autorizada inicia sesión mediante el enlace enviado a su correo.
+5. Abre la app. En el acceso, escribe el correo y pulsa **No tengo contraseña: crear o restablecer**. Abre el mensaje de recuperación que envía Supabase y sigue el enlace; la app mostrará un formulario para guardar la contraseña. Si Supabase indica que el correo no está confirmado, confírmalo una vez desde **Authentication → Users**.
 
-Solo la cuenta autorizada puede ver, subir, editar y borrar fotos. La app muestra el formulario de acceso al abrirse y envía un enlace de inicio de sesión al correo autorizado. El bucket de fotos es privado.
+Para que el enlace de recuperación vuelva a la app, agrega el dominio de Vercel en **Authentication → URL Configuration → Redirect URLs**. Si también harás la recuperación en local, agrega el origen local que uses. No se envía un enlace en cada inicio de sesión: después de crear la contraseña, se entra normalmente con correo y contraseña.
 
-Al probar desde otro dispositivo en la red local, agrega también ese origen exacto en **Authentication → URL Configuration** (por ejemplo, `http://192.168.1.20:3000`). No uses la clave `service_role` en el frontend.
+Solo la cuenta autorizada puede ver, subir, editar y borrar fotos. El bucket es privado. No uses la clave `service_role` en el frontend.
 
 ## Desarrollo local
 

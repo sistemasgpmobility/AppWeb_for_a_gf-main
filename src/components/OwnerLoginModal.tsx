@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyRound, LoaderCircle, Mail, X } from 'lucide-react';
+import { KeyRound, LoaderCircle, LockKeyhole, X } from 'lucide-react';
 
 export type UploaderAccess = 'signed-out' | 'checking' | 'allowed' | 'denied' | 'error';
 
@@ -8,10 +8,14 @@ interface OwnerLoginModalProps {
   access: UploaderAccess;
   email: string | null;
   error: string | null;
-  linkSent: boolean;
-  isSending: boolean;
+  isSigningIn: boolean;
+  isRequestingPasswordRecovery: boolean;
+  isPasswordRecovery: boolean;
+  isUpdatingPassword: boolean;
   onClose: () => void;
-  onSendLink: (email: string) => Promise<void>;
+  onSignIn: (email: string, password: string) => Promise<void>;
+  onRequestPasswordRecovery: (email: string) => Promise<boolean>;
+  onSetPassword: (password: string) => Promise<void>;
   onSignOut: () => void;
 }
 
@@ -20,19 +24,51 @@ export const OwnerLoginModal: React.FC<OwnerLoginModalProps> = ({
   access,
   email: signedInEmail,
   error,
-  linkSent,
-  isSending,
+  isSigningIn,
+  isRequestingPasswordRecovery,
+  isPasswordRecovery,
+  isUpdatingPassword,
   onClose,
-  onSendLink,
+  onSignIn,
+  onRequestPasswordRecovery,
+  onSetPassword,
   onSignOut,
 }) => {
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordConfirmation, setPasswordConfirmation] = useState('');
+  const [recoverySent, setRecoverySent] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    void onSendLink(email.trim());
+    void onSignIn(email.trim(), password);
+  };
+
+  const handlePasswordRecovery = async () => {
+    setFormError(null);
+    setRecoverySent(false);
+    if (!email.trim()) {
+      setFormError('Escribe primero el correo de la cuenta autorizada.');
+      return;
+    }
+    if (await onRequestPasswordRecovery(email.trim())) setRecoverySent(true);
+  };
+
+  const handleSetPassword = (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+    if (password.length < 8) {
+      setFormError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    if (password !== passwordConfirmation) {
+      setFormError('Las contraseñas no coinciden.');
+      return;
+    }
+    void onSetPassword(password);
   };
 
   return (
@@ -61,9 +97,42 @@ export const OwnerLoginModal: React.FC<OwnerLoginModalProps> = ({
           )}
         </div>
 
-        {access === 'signed-out' ? (
+        {isPasswordRecovery ? (
+          <form onSubmit={handleSetPassword} className="mt-5 space-y-4">
+            <p className="text-sm leading-6 text-[#788476]">Ya verificaste el enlace de recuperación. Crea una contraseña nueva para esta cuenta.</p>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#667365]">Nueva contraseña</span>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-xl border border-[#e4e1d6] bg-white px-4 py-3 text-sm text-[#334337] outline-none focus:border-[#9cac91]"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#667365]">Repite la contraseña</span>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={passwordConfirmation}
+                onChange={(event) => setPasswordConfirmation(event.target.value)}
+                className="w-full rounded-xl border border-[#e4e1d6] bg-white px-4 py-3 text-sm text-[#334337] outline-none focus:border-[#9cac91]"
+              />
+            </label>
+            {(formError || error) && <p role="alert" className="text-sm text-[#a14636]">{formError || error}</p>}
+            <button type="submit" disabled={isUpdatingPassword} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#315d48] px-5 text-sm font-semibold text-white transition hover:bg-[#244b38] disabled:opacity-70">
+              {isUpdatingPassword && <LoaderCircle size={17} className="animate-spin" />}
+              {isUpdatingPassword ? 'Guardando...' : 'Guardar contraseña'}
+            </button>
+          </form>
+        ) : access === 'signed-out' ? (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <p className="text-sm leading-6 text-[#788476]">Escribe el correo autorizado y te enviaremos un enlace seguro para iniciar sesión.</p>
+            <p className="text-sm leading-6 text-[#788476]">Entra con el correo y la contraseña de la cuenta autorizada.</p>
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-[#667365]">Correo electrónico</span>
               <input
@@ -76,13 +145,34 @@ export const OwnerLoginModal: React.FC<OwnerLoginModalProps> = ({
                 className="w-full rounded-xl border border-[#e4e1d6] bg-white px-4 py-3 text-sm text-[#334337] outline-none placeholder:text-[#a4aa9c] focus:border-[#9cac91]"
               />
             </label>
-            {error && <p role="alert" className="text-sm text-[#a14636]">{error}</p>}
-            {linkSent && <p role="status" className="text-sm text-[#315d48]">Enlace enviado. Revisa tu correo y vuelve a abrir esta página desde el enlace recibido.</p>}
-            <button type="submit" disabled={isSending} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#315d48] px-5 text-sm font-semibold text-white transition hover:bg-[#244b38] disabled:opacity-70">
-              {isSending ? <LoaderCircle size={17} className="animate-spin" /> : <Mail size={17} />}
-              {isSending ? 'Enviando enlace...' : 'Enviar enlace de acceso'}
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#667365]">Contraseña</span>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Tu contraseña de Supabase"
+                className="w-full rounded-xl border border-[#e4e1d6] bg-white px-4 py-3 text-sm text-[#334337] outline-none placeholder:text-[#a4aa9c] focus:border-[#9cac91]"
+              />
+            </label>
+            {(formError || error) && <p role="alert" className="text-sm text-[#a14636]">{formError || error}</p>}
+            <button type="submit" disabled={isSigningIn} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#315d48] px-5 text-sm font-semibold text-white transition hover:bg-[#244b38] disabled:opacity-70">
+              {isSigningIn ? <LoaderCircle size={17} className="animate-spin" /> : <LockKeyhole size={17} />}
+              {isSigningIn ? 'Validando acceso...' : 'Iniciar sesión'}
             </button>
-            <p className="text-xs leading-5 text-[#8a9385]">El correo debe estar autorizado en la configuración de Supabase. También agrega el dominio de la app en Auth → URL Configuration.</p>
+            <button
+              type="button"
+              onClick={() => void handlePasswordRecovery()}
+              disabled={isRequestingPasswordRecovery}
+              className="flex min-h-10 w-full items-center justify-center gap-2 text-sm font-semibold text-[#315d48] underline-offset-4 hover:underline disabled:opacity-70"
+            >
+              {isRequestingPasswordRecovery && <LoaderCircle size={15} className="animate-spin" />}
+              {isRequestingPasswordRecovery ? 'Enviando correo...' : 'No tengo contraseña: crear o restablecer'}
+            </button>
+            {recoverySent && <p role="status" className="text-sm leading-6 text-[#315d48]">Correo enviado. Ábrelo y sigue el enlace; volverás aquí para crear tu contraseña.</p>}
+            <p className="text-xs leading-5 text-[#8a9385]">El correo debe existir y estar autorizado en Supabase. No se envía un enlace por correo para iniciar sesión.</p>
           </form>
         ) : access === 'checking' ? (
           <div className="py-8 text-center">
